@@ -59,7 +59,7 @@ M_PER_DEG_LAT = 111_320                              # 1 度纬度 ≈ 111.32 km
 M_PER_DEG_LON = 111_320 * np.cos(np.radians(LAT0))   # 经度越往北越窄，要乘 cos(纬度)
 
 d = speed / 3.6 * DT                                 # 每步行进米数 = m/s × 0.1 s
-theta = np.radians(steering)
+theta = np.radians(steering)                         # steering 是度数（±30°），但 np.cos / np.sin 只接受弧度，所以先转换
 north = np.concatenate([[0.0], d[:-1] * np.cos(theta[:-1])])
 east  = np.concatenate([[0.0], d[:-1] * np.sin(theta[:-1])])
 lat = LAT0 + np.cumsum(north) / M_PER_DEG_LAT
@@ -72,7 +72,8 @@ print("总里程 km", round(d.sum() / 1000, 1))
 print(lat[:3].round(6), lon[:3].round(6))
 
 # front_rel_speed：前向相对速度，正常 30~100 km/h
-front_rel_speed = rng.uniform(30, 100, N)
+# 指本车与前方车辆的相对速度，数值大 = 正在快速接近前车（危险、该刹车）；数值小 = 两者速度接近（安全）。
+front_rel_speed = rng.uniform(30, 100, N)     
 
 # aeb：正常全 0；另加 15 次"真触发"（aeb=1 且相对速度高）—— 规则 2 的反例
 aeb = np.zeros(N, dtype=int)
@@ -100,7 +101,7 @@ for j in pick:
     i0 = a + 1 + int(rng.integers(0, b - a - L - 1))       # 段前后各留 ≥1 行干净停车
     s = rng.uniform(8, 20)                                 # 每步漂 8~20 米（> 5 米阈值）
     phi = rng.uniform(0, 2 * np.pi)                        # 随机漂移方向
-    ks = np.arange(1, L + 1)
+    ks = np.arange(1, L + 1)                               # 生成步数序列，例如：第 1 行漂 1 步，第 2 行漂 2 步……第 L 行漂 L 步 → 累计偏移逐行线性增加
     lat[i0:i0 + L] += ks * s * np.cos(phi) / M_PER_DEG_LAT
     lon[i0:i0 + L] += ks * s * np.sin(phi) / M_PER_DEG_LON
     drift_rows += L
@@ -153,28 +154,28 @@ print("乱序", len(swap_idx), "处，最小间隔", int(np.diff(swap_idx).min()
 print("规则 5 命中", int((dt0 < 0).sum()), "行")
 
 # ---- 故障 4：数据丢帧（200 次，每次删 5~10 连续行）----
-prot = np.zeros(N, bool)                               # 不能删的行
+prot = np.zeros(N, bool)                               # 不能删的行，把所有此前注入的故障行（以及它们的邻居）都标成“不能删”。prot[k] = True 表示第 k 行不能删。
 for j in pick:                                         # 漂移所在的整段停车不碰
     a, b = runs[j]
     prot[a:b + 1] = True
 
-def mark(mask, idx, pad=1):
-    for i in idx:
+def mark(mask, idx, pad=1):                           # 把 mask 中 idx 里的每个行号 i 以及它前后 pad 行都标 True
+    for i in idx:                                     # mask：要涂的布尔数组（这里传 prot），idx：行号列表/数组（要保护的中心点），pad：半径，默认 1 → 每处保护 3 行
         mask[max(0, i - pad):i + pad + 1] = True
 
-mark(prot, true_aeb_idx); mark(prot, mis_idx)
-mark(prot, jump_idx, pad=2); mark(prot, swap_idx, pad=2)
+mark(prot, true_aeb_idx); mark(prot, mis_idx)         # 15个aeb真触发的行号，25个aeb误触发行号
+mark(prot, jump_idx, pad=2); mark(prot, swap_idx, pad=2)        # 15个速度突跳的行号，10个时间戳乱序的行号
 
 del_mask = np.zeros(N, bool)
 L_list = rng.integers(5, 11, size=200)                 # 每次删 5~10 行
 k = 0
 while k < 200:
-    L = int(L_list[k])
-    s = int(rng.integers(1, N - L - 1))
-    if prot[s - 1:s + L + 1].any() or del_mask[s - 1:s + L + 1].any():
-        continue
-    del_mask[s:s + L] = True
-    k += 1
+    L = int(L_list[k])                                 # s 是 start（起点） —— 这一轮要删除的那段连续行的起始行号。
+    s = int(rng.integers(1, N - L - 1))                                     # (1, N - L - 1) 给的是半开区间 [1, N-L-1)，即 1 ~ N-L-2
+    if prot[s - 1:s + L + 1].any() or del_mask[s - 1:s + L + 1].any():      #下限 1：下面要检查 s - 1（删块前一行），得保证 s-1 >= 0，所以 s 最小取 1。上限 N-L-1：要保证删块 [s, s+L) 不超出数组末尾（需要 s+L <= N），但还要检查 s+L（删块后一行）也不越界，所以留了 cushier 的边界。
+        continue                                                            # 前后各多看 1 行（s-1 和 s+L）的作用：让删块与保护区、其他删块之间至少留 1 行空隙，既不碰故障行，也不让两次删帧贴在一起连成一个大缺口
+    del_mask[s:s + L] = True                                                # 若里面碰到保护行 prot=True，或已被删过 del_mask=True，本轮作废重抽，k 不变，否则做删除标记，k +=1
+    k += 1                                                                  # any() 判断的是：数组里有没有「至少一个是 True」，只要有一个 True → 返回 True
 
 keep = ~del_mask
 timestamp = timestamp[keep]; speed = speed[keep]; accel = accel[keep]
@@ -182,8 +183,8 @@ steering = steering[keep]; lat = lat[keep]; lon = lon[keep]
 front_rel_speed = front_rel_speed[keep]; aeb = aeb[keep]
 
 dt = np.diff(timestamp)
-flag4 = np.concatenate([[False], dt > 0.5])
-blocks4 = int((np.diff(np.concatenate([[0], flag4.astype(int)])) == 1).sum())
+flag4 = np.concatenate([[False], dt > 0.5])                                     # flag4.astype(int)作用是bool → 0/1，np.concatenate([[0], ...])前面补个 0，                       
+blocks4 = int((np.diff(np.concatenate([[0], flag4.astype(int)])) == 1).sum())   # np.diff(...)后一个减前一个，只有「0→1」得 +1、1→0 得 −1，== 1找每段 True 的起点
 print("删帧 200 段，共删", int(del_mask.sum()), "行，剩", int(keep.sum()), "行")
 print("规则 4 命中", int(flag4.sum()), "行 /", blocks4, "个事件块")
 
