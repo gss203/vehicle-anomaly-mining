@@ -5,6 +5,7 @@ import pandas as pd
 
 from rules import M_PER_DEG_LAT, M_PER_DEG_LON, count_blocks
 
+# LAG() 是 SQL 的窗口函数：取当前行往前数第 N 行（默认 N=1，即上一行）的某个列值。
 
 RULE1_SQL = """
 WITH step AS (
@@ -85,7 +86,7 @@ def build_db(df):
 def run_sql_rules(conn, n_rows):
     masks = {}
     for name, sql, params in RULES_SQL:
-        rows = conn.execute(sql, params).fetchall()
+        rows = conn.execute(sql, params).fetchall()# rows = [(861,), (862,), (863,), ..., (99520,)] 
         mask = np.zeros(n_rows, dtype=bool)
         if rows:
             mask[[r[0] for r in rows]] = True

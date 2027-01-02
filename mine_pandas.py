@@ -21,6 +21,11 @@ def find_blocks(mask):
     ends = np.nonzero(d == -1)[0] - 1
     return list(zip(starts.tolist(), ends.tolist()))
 
+# np.nonzero(...) 返回的是一个元组（tuple），而不是直接返回数组；
+
+# d = np.array([0, 0, 1, 0, 0, -1, 1, 0, -1, 0, 0, 0])
+# np.nonzero(d == 1)        # (array([2, 6]),)   ← 元组，里面包着一个数组
+# np.nonzero(d == 1)[0]     # array([2, 6])      ← 取出元组第 0 项，才是下标数组
 
 def main():
     df = pd.read_csv("vehicle_timeseries.csv")
@@ -28,10 +33,10 @@ def main():
     ts = df["timestamp"].to_numpy()
     print(f"rows: {len(df)}")
     rows = []
-    for name, fn in RULES:
+    for name, fn in RULES:  # 5 种故障，依次处理
         mask = fn(df)
         blocks = find_blocks(mask)
-        gt_count = int(gt.loc[gt["fault_type"] == name, "count"].iloc[0])
+        gt_count = int(gt.loc[gt["fault_type"] == name, "count"].iloc[0])  # df.loc[行选择器, 列选择器]，.iloc[0] —— 按位置取第一个值
         s, e = blocks[0]
         rows.append({
             "fault_type": name,
@@ -40,7 +45,7 @@ def main():
             "hit_rows": int(mask.sum()),
             "recall": round(len(blocks) / gt_count, 3),
             "first_block_rows": f"{s}-{e}",
-            "first_block_ts": f"{ts[s]:.1f}-{ts[e]:.1f}",
+            "first_block_ts": f"{ts[s]:.1f}-{ts[e]:.1f}",  # :.1f 保留 1 位小数；
         })
     summary = pd.DataFrame(rows)
     print(summary.to_string(index=False))

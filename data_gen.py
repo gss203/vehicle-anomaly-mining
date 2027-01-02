@@ -73,7 +73,7 @@ print(lat[:3].round(6), lon[:3].round(6))
 
 # front_rel_speed：前向相对速度，正常 30~100 km/h
 # 指本车与前方车辆的相对速度，数值大 = 正在快速接近前车（危险、该刹车）；数值小 = 两者速度接近（安全）。
-front_rel_speed = rng.uniform(30, 100, N)     
+front_rel_speed = rng.uniform(30, 100, N)
 
 # aeb：正常全 0；另加 15 次"真触发"（aeb=1 且相对速度高）—— 规则 2 的反例
 aeb = np.zeros(N, dtype=int)
@@ -98,7 +98,8 @@ drift_rows = 0
 for j in pick:
     a, b = runs[j]
     L = int(rng.integers(10, 31))                          # 每段 10~30 行
-    i0 = a + 1 + int(rng.integers(0, b - a - L - 1))       # 段前后各留 ≥1 行干净停车
+    i0 = a + 1 + int(rng.integers(0, b - a - L - 1))       # 决定漂移从哪一行开始，也就是起点 i0。段前后各留 ≥1 行干净停车，a + 1：最小从停车段的第二行开始，意思是停车段第一行（第 a 行）留着不动，保证漂移前面有一行干净的停车行；
+                                                           # 后面的随机数决定往后挪多少行。rng.integers(0, b - a - L - 1) 的取值范围是 0 到 b - a - L - 2，上限取不到，加了 -1 就是为了留出尾部空间。
     s = rng.uniform(8, 20)                                 # 每步漂 8~20 米（> 5 米阈值）
     phi = rng.uniform(0, 2 * np.pi)                        # 随机漂移方向
     ks = np.arange(1, L + 1)                               # 生成步数序列，例如：第 1 行漂 1 步，第 2 行漂 2 步……第 L 行漂 L 步 → 累计偏移逐行线性增加
@@ -183,7 +184,7 @@ steering = steering[keep]; lat = lat[keep]; lon = lon[keep]
 front_rel_speed = front_rel_speed[keep]; aeb = aeb[keep]
 
 dt = np.diff(timestamp)
-flag4 = np.concatenate([[False], dt > 0.5])                                     # flag4.astype(int)作用是bool → 0/1，np.concatenate([[0], ...])前面补个 0，                       
+flag4 = np.concatenate([[False], dt > 0.5])                                     # flag4.astype(int)作用是bool → 0/1，np.concatenate([[0], ...])前面补个 0，
 blocks4 = int((np.diff(np.concatenate([[0], flag4.astype(int)])) == 1).sum())   # np.diff(...)后一个减前一个，只有「0→1」得 +1、1→0 得 −1，== 1找每段 True 的起点
 print("删帧 200 段，共删", int(del_mask.sum()), "行，剩", int(keep.sum()), "行")
 print("规则 4 命中", int(flag4.sum()), "行 /", blocks4, "个事件块")
