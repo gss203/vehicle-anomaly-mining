@@ -5,7 +5,8 @@ import pytest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-
+# __file__ 是当前文件 tests/conftest.py 的路径。.resolve() 转成绝对路径。
+#.parents[0] 是 tests/，.parents[1] 是仓库根 vehicle-anomaly-mining/,这样无论从哪个目录启动 pytest，都能定位到仓库根，不依赖写死的绝对路径。
 
 @pytest.fixture
 def make_df():
@@ -22,11 +23,11 @@ def make_df():
     }
 
     def _make(**overrides):
-        return pd.DataFrame({**base, **overrides})
+        return pd.DataFrame({**base, **overrides})# {**base, **overrides} 是字典合并：先放 base；同名列会被 overrides 覆盖；未传入的列保留默认值。
 
     return _make
     
 @pytest.fixture
 def project_root(monkeypatch):
-    monkeypatch.chdir(ROOT)
+    monkeypatch.chdir(ROOT)# 测试执行期间把当前工作目录切到仓库根目录。monkeypatch 会在测试结束后自动恢复原来的工作目录，不会污染其他测试。
     return ROOT
